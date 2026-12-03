@@ -1,8 +1,8 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import Link from 'next/link'
-import { Calendar, Clock, Phone, MessageCircle, ArrowRight } from 'lucide-react'
+import { Phone, MessageCircle, Clock, ArrowRight } from 'lucide-react'
 import { AnimateIn, StaggerIn } from '@/components/shared/AnimateIn'
-import { Button } from '@/components/ui/button'
+import { BookingWizard } from '@/components/booking/BookingWizard'
 import { isSupabaseConfigured } from '@/lib/supabase/client'
 import { createClient } from '@/lib/supabase/server'
 import { STATIC_SERVICES } from '@/lib/data/static'
@@ -12,15 +12,15 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const t = await getTranslations({ locale, namespace: 'site' })
   return {
     title: `Book Appointment | ${t('name')}`,
-    description: 'Book your physiotherapy appointment at Ayushman Physiofit Rehab Center.',
+    description: 'Book your physiotherapy appointment online at Ayushman Physiofit Rehab Center.',
   }
 }
 
-const STEPS = [
-  { n: '1', title: 'Choose Service',    desc: 'Select the type of physiotherapy you need.' },
-  { n: '2', title: 'Pick a Date & Time', desc: 'Choose from available slots that suit your schedule.' },
-  { n: '3', title: 'Your Details',       desc: 'Provide your contact information and any notes.' },
-  { n: '4', title: 'Confirmation',       desc: 'Receive instant confirmation via SMS and WhatsApp.' },
+const HOW_STEPS = [
+  { n: '1', title: 'Choose Service',       desc: 'Select the type of physiotherapy you need.' },
+  { n: '2', title: 'Pick Date & Time',     desc: 'Choose from available slots.' },
+  { n: '3', title: 'Your Details',         desc: 'Provide your name and contact number.' },
+  { n: '4', title: 'Instant Confirmation', desc: 'Get confirmed via WhatsApp and SMS.' },
 ]
 
 export default async function BookPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -28,29 +28,36 @@ export default async function BookPage({ params }: { params: Promise<{ locale: s
   setRequestLocale(locale)
   const tSite = await getTranslations({ locale, namespace: 'site' })
 
+  const phone    = tSite('phone')
+  const whatsapp = tSite('whatsapp')
+  const waLink   = `https://wa.me/${whatsapp.replace(/\D/g, '')}`
+
   let services = STATIC_SERVICES
-  if (isSupabaseConfigured()) {
+  const supabaseReady = isSupabaseConfigured()
+
+  if (supabaseReady) {
     const supabase = await createClient()
-    const { data } = await supabase.from('services').select('id,name_en,name_te,category,slug').eq('is_active', true).order('order_index')
-    if (data?.length) services = data as typeof services
+    const { data } = await supabase.from('services').select('*').eq('is_active', true).order('order_index')
+    if (data?.length) services = data
   }
 
-  const phone = tSite('phone')
-  const whatsapp = tSite('whatsapp')
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null
 
   return (
     <>
       {/* Hero */}
-      <section className="relative py-24 bg-gradient-to-br from-teal-900 via-brand-primary to-teal-600 overflow-hidden">
+      <section className="relative py-20 bg-gradient-to-br from-teal-900 via-brand-primary to-teal-600 overflow-hidden">
         <div aria-hidden className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-white/5 blur-3xl pointer-events-none" />
         <div className="container-site relative z-10 text-white text-center">
           <AnimateIn direction="up">
-            <span className="inline-block px-4 py-1.5 rounded-full bg-white/15 text-xs font-semibold uppercase tracking-widest mb-6 border border-white/20">
+            <span className="inline-block px-4 py-1.5 rounded-full bg-white/15 text-xs font-semibold uppercase tracking-widest mb-5 border border-white/20">
               Book Appointment
             </span>
-            <h1 className="font-heading text-4xl sm:text-5xl mb-4">Start Your Recovery Today</h1>
-            <p className="text-white/80 text-lg max-w-xl mx-auto">
-              Your first step towards pain-free living is one click away. Online booking is coming shortly — in the meantime, reach us directly.
+            <h1 className="font-heading text-3xl sm:text-4xl mb-3">Start Your Recovery Today</h1>
+            <p className="text-white/80 max-w-lg mx-auto">
+              {supabaseReady
+                ? 'Book online in under 2 minutes. Instant confirmation via WhatsApp.'
+                : 'Book your appointment by calling or WhatsApp. We confirm instantly.'}
             </p>
           </AnimateIn>
         </div>
@@ -61,80 +68,94 @@ export default async function BookPage({ params }: { params: Promise<{ locale: s
         </div>
       </section>
 
-      {/* How it works */}
       <section className="section-padding bg-brand-surface">
-        <div className="container-site max-w-4xl mx-auto">
-          <h2 className="font-heading text-2xl text-brand-text text-center mb-10">How It Works</h2>
-          <StaggerIn className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5" staggerDelay={0.08}>
-            {STEPS.map(({ n, title, desc }) => (
-              <div key={n} className="text-center">
-                <div className="w-12 h-12 rounded-full bg-brand-primary text-white font-heading text-xl flex items-center justify-center mx-auto mb-3 shadow-soft">
-                  {n}
+        <div className="container-site">
+          <div className="grid lg:grid-cols-3 gap-8 items-start">
+
+            {/* Main — Wizard or fallback */}
+            <div className="lg:col-span-2">
+              {supabaseReady ? (
+                <div className="bg-white rounded-3xl shadow-soft border border-brand-border/40 p-6 sm:p-8">
+                  <BookingWizard
+                    services={services}
+                    locale={locale}
+                    clinicPhone={phone}
+                    whatsappNumber={whatsapp}
+                    turnstileSiteKey={turnstileSiteKey}
+                  />
                 </div>
-                <h3 className="font-semibold text-brand-text mb-1">{title}</h3>
-                <p className="text-brand-text-muted text-sm">{desc}</p>
-              </div>
-            ))}
-          </StaggerIn>
-        </div>
-      </section>
+              ) : (
+                <div className="bg-white rounded-3xl shadow-soft border border-brand-border/40 p-8 text-center">
+                  <p className="text-brand-text-muted mb-6 text-sm">
+                    Online booking is being set up. Book now by WhatsApp or phone — we confirm instantly.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                    <a
+                      href={waLink}
+                      target="_blank" rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 px-6 py-3 bg-green-500 hover:bg-green-600 text-white rounded-xl font-semibold transition-colors"
+                    >
+                      <MessageCircle size={18} /> Book via WhatsApp
+                    </a>
+                    <a
+                      href={`tel:${phone.replace(/\s/g, '')}`}
+                      className="flex items-center justify-center gap-2 px-6 py-3 bg-brand-primary hover:bg-brand-primary-dark text-white rounded-xl font-semibold transition-colors"
+                    >
+                      <Phone size={18} /> {phone}
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
 
-      {/* Coming soon / contact CTA */}
-      <section className="section-padding bg-brand-surface-alt">
-        <div className="container-site max-w-2xl mx-auto text-center">
-          <AnimateIn direction="up">
-            <div className="bg-white rounded-3xl shadow-soft border border-brand-border/40 p-10">
-              <div className="w-16 h-16 rounded-2xl bg-brand-primary-muted flex items-center justify-center mx-auto mb-5">
-                <Calendar size={28} className="text-brand-primary" />
-              </div>
-              <h2 className="font-heading text-2xl text-brand-text mb-3">Online Booking Opening Soon</h2>
-              <p className="text-brand-text-muted mb-8">
-                Our full online booking system is being set up. You can book immediately by calling or WhatsApp — we confirm all appointments instantly.
-              </p>
-
-              <div className="grid sm:grid-cols-2 gap-4 mb-8">
-                <a
-                  href={`https://wa.me/${whatsapp.replace(/\D/g, '')}`}
-                  target="_blank" rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 px-6 py-3 bg-green-500 hover:bg-green-600 text-white rounded-xl font-semibold transition-colors"
-                >
-                  <MessageCircle size={18} /> Book via WhatsApp
-                </a>
-                <a
-                  href={`tel:${phone.replace(/\s/g, '')}`}
-                  className="flex items-center justify-center gap-2 px-6 py-3 bg-brand-primary hover:bg-brand-primary-dark text-white rounded-xl font-semibold transition-colors"
-                >
-                  <Phone size={18} /> Call to Book
-                </a>
+            {/* Sidebar */}
+            <div className="space-y-5">
+              {/* How it works */}
+              <div className="bg-white rounded-2xl shadow-soft border border-brand-border/40 p-5">
+                <h3 className="font-semibold text-brand-text mb-4 text-sm">How It Works</h3>
+                <StaggerIn className="space-y-3" staggerDelay={0.06}>
+                  {HOW_STEPS.map(({ n, title, desc }) => (
+                    <div key={n} className="flex gap-3">
+                      <div className="w-6 h-6 rounded-full bg-brand-primary text-white text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">
+                        {n}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-brand-text">{title}</p>
+                        <p className="text-xs text-brand-text-muted">{desc}</p>
+                      </div>
+                    </div>
+                  ))}
+                </StaggerIn>
               </div>
 
-              <div className="p-4 bg-brand-primary-muted rounded-xl text-sm text-brand-primary-dark">
-                <Clock size={14} className="inline mr-1.5" />
-                We're available Mon–Sat, 9 AM–7 PM. After-hours WhatsApp messages are replied to next morning.
+              {/* Quick contact */}
+              <div className="bg-brand-primary rounded-2xl p-5 text-white">
+                <h3 className="font-semibold mb-2 text-sm">Prefer to call?</h3>
+                <p className="text-white/80 text-xs mb-4">Our team is happy to book by phone. Mon–Sat 9 AM–7 PM.</p>
+                <div className="space-y-2">
+                  <a href={`tel:${phone.replace(/\s/g, '')}`}
+                    className="flex items-center gap-2 px-4 py-2.5 bg-white/15 hover:bg-white/25 rounded-xl text-sm font-medium transition-colors">
+                    <Phone size={15} /> {phone}
+                  </a>
+                  <a href={waLink} target="_blank" rel="noopener noreferrer"
+                    className="flex items-center gap-2 px-4 py-2.5 bg-green-500 hover:bg-green-600 rounded-xl text-sm font-medium transition-colors">
+                    <MessageCircle size={15} /> WhatsApp
+                  </a>
+                </div>
+              </div>
+
+              {/* Hours */}
+              <div className="bg-white rounded-2xl shadow-soft border border-brand-border/40 p-5">
+                <h3 className="font-semibold text-brand-text mb-2 text-sm flex items-center gap-2">
+                  <Clock size={14} className="text-brand-primary" /> Clinic Hours
+                </h3>
+                <p className="text-sm text-brand-text-muted">{tSite('hours')}</p>
+                <p className="text-xs text-brand-text-muted mt-1">Sunday: Closed</p>
+                <Link href="/contact" className="mt-3 inline-flex items-center gap-1 text-xs text-brand-primary hover:underline">
+                  Get directions <ArrowRight size={11} />
+                </Link>
               </div>
             </div>
-          </AnimateIn>
-        </div>
-      </section>
-
-      {/* Services quick list */}
-      <section className="section-padding bg-brand-surface">
-        <div className="container-site max-w-3xl mx-auto">
-          <h2 className="font-heading text-2xl text-brand-text text-center mb-8">What Would You Like Help With?</h2>
-          <div className="grid sm:grid-cols-2 gap-3">
-            {services.map(s => {
-              const name = locale === 'te' ? (s.name_te ?? s.name_en) : s.name_en
-              return (
-                <Link
-                  key={s.id}
-                  href={`/services#${s.slug}`}
-                  className="flex items-center justify-between px-5 py-3.5 bg-white rounded-2xl shadow-soft border border-brand-border/40 hover:border-brand-primary/40 hover:shadow-card transition-all group"
-                >
-                  <span className="text-sm font-medium text-brand-text group-hover:text-brand-primary transition-colors">{name}</span>
-                  <ArrowRight size={14} className="text-brand-primary/40 group-hover:text-brand-primary group-hover:translate-x-1 transition-all" />
-                </Link>
-              )
-            })}
           </div>
         </div>
       </section>
